@@ -40,6 +40,15 @@ interface ConnectOptions {
      * callback of this connection.
      */
     callbackTimeout?: number;
+    /**
+     * How long an emit with a callback waits at most while the server reports that it is still working on it, in
+     * milliseconds. Default 600000 (10 minutes).
+     *
+     * A server that knows it (@iobroker/ws-server 4.6.0 and newer) names the requests a handler has not answered
+     * yet every 5 seconds. Such a request does not end after `callbackTimeout`: it waits as long as the connection
+     * lives, but not longer than this. An older server reports nothing, and `callbackTimeout` applies as before.
+     */
+    runningCallbackTimeout?: number;
     /** Interval between connection attempts */
     connectInterval?: number;
     /** Every connection attempt the interval increasing at options.connectInterval till max this number */
@@ -96,7 +105,8 @@ class SocketClient {
     private connectTimer: ReturnType<typeof setTimeout> | null = null;
     private connectingTimer: ReturnType<typeof setTimeout> | null = null;
     private connectionCount = 0;
-    private callbacks: ({ ts: number; cb: SocketEventHandler; id: number } | null)[] = [];
+    /** The emits that wait for their answer: `ts` is when they give up, `sent` when they were sent */
+    private callbacks: ({ ts: number; sent: number; cb: SocketEventHandler; id: number } | null)[] = [];
     private pending: { name: string; args: any[] }[] = []; // pending requests till connection established
     private id = 0;
     private lastPong: number = 0;
@@ -195,6 +205,8 @@ class SocketClient {
         this.options.connectTimeout = parseInt(this.options.connectTimeout as unknown as string, 10) || 3000; // connection request timeout
         this.options.authTimeout = parseInt(this.options.authTimeout as unknown as string, 10) || 3000; // Authentication timeout
         this.options.callbackTimeout = parseInt(this.options.callbackTimeout as unknown as string, 10) || 30000; // How long an emit with a callback waits for its answer
+        this.options.runningCallbackTimeout =
+            parseInt(this.options.runningCallbackTimeout as unknown as string, 10) || 600000; // How long it waits at most while the server works on it
         this.options.connectInterval = parseInt(this.options.connectInterval as unknown as string, 10) || 1000; // Interval between connection attempts
         this.options.connectMaxAttempt = parseInt(this.options.connectMaxAttempt as unknown as string, 10) || 5; // Every connection attempt the interval increasing at options.connectInterval till max this number
 
@@ -383,7 +395,10 @@ class SocketClient {
                         this.log.warn('Cannot do pong: connection closed');
                     }
                 } else if (type === MESSAGE_TYPES.PONG) {
-                    // lastPong saved
+                    // lastPong saved. A pong may name the requests the server is still working on
+                    if (Array.isArray(args) && args.length) {
+                        this.stillRunning(args);
+                    }
                 } else {
                     this.log.warn(`Received unknown message type: ${type}`);
                 }
@@ -420,6 +435,27 @@ class SocketClient {
         }
     }
 
+    /**
+     * The server is still working on these requests, so they must not end with `'timeout'` after `callbackTimeout`.
+     *
+     * Each one may wait as long as the connection lives: until `pongTimeout` after this report, because the answer
+     * itself can take that long to arrive - a pong sent after a large answer arrives only behind it. It ends
+     * with `'disconnected'` when the connection is lost, and with `'timeout'` at the latest
+     * `runningCallbackTimeout` after it was sent.
+     *
+     * @param ids the ids of the requests, as the server reports them
+     */
+    private stillRunning(ids: unknown[]): void {
+        const now = Date.now();
+        const wait = Math.max(this.options?.callbackTimeout ?? 30_000, this.options?.pongTimeout ?? 60_000);
+        const limit = this.options?.runningCallbackTimeout ?? 600_000;
+        for (const callback of this.callbacks) {
+            if (callback && ids.includes(callback.id)) {
+                callback.ts = Math.max(callback.ts, Math.min(now + wait, callback.sent + limit));
+            }
+        }
+    }
+
     private withCallback(name: string, id: number, args: any[], cb: SocketEventHandler): void {
         if (name === 'authenticate') {
             if (this.authTimeout) {
@@ -438,7 +474,8 @@ class SocketClient {
         // collection calls the callback with 'timeout'. This used to read `ts: 300_000`, an
         // absolute point in time in 1970, so turning DEBUG on expired every callback at once.
         const ttl = DEBUG ? 300_000 : (this.options?.callbackTimeout ?? 30_000);
-        this.callbacks.push({ id, cb, ts: Date.now() + ttl });
+        const now = Date.now();
+        this.callbacks.push({ id, cb, ts: now + ttl, sent: now });
         this.socket?.send(JSON.stringify([MESSAGE_TYPES.CALLBACK, id, name, args]));
     }
 

@@ -1147,6 +1147,90 @@ describe('ws client', () => {
             await until(() => callback.mock.callCount() > 0, 'the timeout of the callback');
             assert.deepEqual(callback.mock.calls[0].arguments, ['timeout']);
         });
+
+        it('keeps waiting for a request the server reports as running, and only for that one', async () => {
+            const { client, connection } = await connectedClient();
+            const running = mock.fn();
+            const other = mock.fn();
+            client.emit('sendToHost', 'host', 'readDirAsZip', running);
+            client.emit('getStates', '*', other);
+            await connection.message(message => message[2] === 'getStates', 'the requests');
+
+            // the server is still working on the first request
+            mock.timers.tick(25_000);
+            connection.send([PONG, 0, 'running', [1]]);
+            await processed(client, connection);
+
+            // past the 30 seconds of both: only the one that was not reported ends
+            mock.timers.tick(25_000);
+            await until(() => other.mock.callCount() > 0, 'the timeout of the other callback');
+            assert.deepEqual(other.mock.calls[0].arguments, ['timeout']);
+            assert.equal(running.mock.callCount(), 0, 'the reported request must still be waiting');
+
+            connection.send([CALLBACK, 1, 'sendToHost', [{ data: 'zip' }]]);
+            await until(() => running.mock.callCount() === 1, 'the late answer');
+            assert.deepEqual(running.mock.calls[0].arguments, [{ data: 'zip' }]);
+            assert.equal(connection.isOpen, true);
+        });
+
+        it('gives the answer of a reported request until pongTimeout after the last report to arrive', async () => {
+            const { client, connection } = await connectedClient();
+            const callback = mock.fn();
+            client.emit('sendToHost', 'host', 'readDirAsZip', callback);
+            await connection.message(message => message[2] === 'sendToHost', 'the request');
+
+            mock.timers.tick(10_000);
+            connection.send([PONG, 0, 'running', [1]]);
+            await processed(client, connection);
+
+            // a large answer is on its way: nothing arrives, but 50 seconds are inside pongTimeout (60 seconds)
+            mock.timers.tick(50_000);
+            await delay(20);
+            assert.equal(callback.mock.callCount(), 0, 'the callback must still be waiting');
+
+            connection.send([CALLBACK, 1, 'sendToHost', [{ data: 'zip' }]]);
+            await until(() => callback.mock.callCount() === 1, 'the answer');
+            assert.deepEqual(callback.mock.calls[0].arguments, [{ data: 'zip' }]);
+        });
+
+        it('ends a reported request with "timeout" after runningCallbackTimeout at the latest', async () => {
+            const { client, connection } = await connectedClient({
+                runningCallbackTimeout: 120_000,
+                pongTimeout: 600_000,
+            });
+            const callback = mock.fn();
+            client.emit('sendTo', 'javascript.0', callback);
+            await connection.message(message => message[2] === 'sendTo', 'the request');
+
+            // the server keeps reporting it, as it does for a handler that never answers
+            for (let time = 20_000; time <= 100_000; time += 20_000) {
+                mock.timers.tick(20_000);
+                connection.send([PONG, 0, 'running', [1]]);
+                await processed(client, connection);
+                assert.equal(callback.mock.callCount(), 0, `the callback must still be waiting after ${time} ms`);
+            }
+
+            mock.timers.tick(25_000);
+            await until(() => callback.mock.callCount() > 0, 'the timeout of the callback');
+            assert.deepEqual(callback.mock.calls[0].arguments, ['timeout']);
+        });
+
+        it('takes a pong without a list as a pong of an older server', async () => {
+            const { client, connection } = await connectedClient();
+            const callback = mock.fn();
+            client.emit('getStates', '*', callback);
+            await connection.message(message => message[2] === 'getStates', 'the request');
+
+            mock.timers.tick(25_000);
+            connection.send([PONG]);
+            connection.send([PONG, 0, 'running', []]);
+            connection.send([PONG, 0, 'running', 'no list']);
+            await processed(client, connection);
+
+            mock.timers.tick(10_000);
+            await until(() => callback.mock.callCount() > 0, 'the timeout of the callback');
+            assert.deepEqual(callback.mock.calls[0].arguments, ['timeout']);
+        });
     });
 
     describe('in Node.js', () => {

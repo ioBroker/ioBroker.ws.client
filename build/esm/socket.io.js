@@ -123,6 +123,8 @@ class SocketClient {
         this.options.connectTimeout = parseInt(this.options.connectTimeout, 10) || 3000;
         this.options.authTimeout = parseInt(this.options.authTimeout, 10) || 3000;
         this.options.callbackTimeout = parseInt(this.options.callbackTimeout, 10) || 30000;
+        this.options.runningCallbackTimeout =
+            parseInt(this.options.runningCallbackTimeout, 10) || 600000;
         this.options.connectInterval = parseInt(this.options.connectInterval, 10) || 1000;
         this.options.connectMaxAttempt = parseInt(this.options.connectMaxAttempt, 10) || 5;
         this.sessionID = Date.now();
@@ -289,6 +291,9 @@ class SocketClient {
                     }
                 }
                 else if (type === MESSAGE_TYPES.PONG) {
+                    if (Array.isArray(args) && args.length) {
+                        this.stillRunning(args);
+                    }
                 }
                 else {
                     this.log.warn(`Received unknown message type: ${type}`);
@@ -322,6 +327,16 @@ class SocketClient {
             this.callbacks = newCallback;
         }
     }
+    stillRunning(ids) {
+        const now = Date.now();
+        const wait = Math.max(this.options?.callbackTimeout ?? 30_000, this.options?.pongTimeout ?? 60_000);
+        const limit = this.options?.runningCallbackTimeout ?? 600_000;
+        for (const callback of this.callbacks) {
+            if (callback && ids.includes(callback.id)) {
+                callback.ts = Math.max(callback.ts, Math.min(now + wait, callback.sent + limit));
+            }
+        }
+    }
     withCallback(name, id, args, cb) {
         if (name === 'authenticate') {
             if (this.authTimeout) {
@@ -337,7 +352,8 @@ class SocketClient {
             }, this.options?.authTimeout || 3000);
         }
         const ttl = DEBUG ? 300_000 : (this.options?.callbackTimeout ?? 30_000);
-        this.callbacks.push({ id, cb, ts: Date.now() + ttl });
+        const now = Date.now();
+        this.callbacks.push({ id, cb, ts: now + ttl, sent: now });
         this.socket?.send(JSON.stringify([MESSAGE_TYPES.CALLBACK, id, name, args]));
     }
     findAnswer(id, args) {

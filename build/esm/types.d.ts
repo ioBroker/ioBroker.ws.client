@@ -24,6 +24,15 @@ export interface ConnectOptions {
      * callback of this connection.
      */
     callbackTimeout?: number;
+    /**
+     * How long an emit with a callback waits at most while the server reports that it is still working on it, in
+     * milliseconds. Default 600000 (10 minutes).
+     *
+     * A server that knows it (@iobroker/ws-server 4.6.0 and newer) names the requests a handler has not answered
+     * yet every 5 seconds. Such a request does not end after `callbackTimeout`: it waits as long as the connection
+     * lives, but not longer than this. An older server reports nothing, and `callbackTimeout` applies as before.
+     */
+    runningCallbackTimeout?: number;
     /** Interval between connection attempts */
     connectInterval?: number;
     /** Every connection attempt the interval increasing at options.connectInterval till max this number */

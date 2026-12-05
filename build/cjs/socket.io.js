@@ -165,6 +165,7 @@ const _SocketClient = class _SocketClient {
     this.options.connectTimeout = parseInt(this.options.connectTimeout, 10) || 3e3;
     this.options.authTimeout = parseInt(this.options.authTimeout, 10) || 3e3;
     this.options.callbackTimeout = parseInt(this.options.callbackTimeout, 10) || 3e4;
+    this.options.runningCallbackTimeout = parseInt(this.options.runningCallbackTimeout, 10) || 6e5;
     this.options.connectInterval = parseInt(this.options.connectInterval, 10) || 1e3;
     this.options.connectMaxAttempt = parseInt(this.options.connectMaxAttempt, 10) || 5;
     this.sessionID = Date.now();
@@ -317,6 +318,9 @@ const _SocketClient = class _SocketClient {
             this.log.warn("Cannot do pong: connection closed");
           }
         } else if (type === MESSAGE_TYPES.PONG) {
+          if (Array.isArray(args) && args.length) {
+            this.stillRunning(args);
+          }
         } else {
           this.log.warn(`Received unknown message type: ${type}`);
         }
@@ -348,6 +352,16 @@ const _SocketClient = class _SocketClient {
       this.callbacks = newCallback;
     }
   }
+  stillRunning(ids) {
+    const now = Date.now();
+    const wait = Math.max(this.options?.callbackTimeout ?? 3e4, this.options?.pongTimeout ?? 6e4);
+    const limit = this.options?.runningCallbackTimeout ?? 6e5;
+    for (const callback of this.callbacks) {
+      if (callback && ids.includes(callback.id)) {
+        callback.ts = Math.max(callback.ts, Math.min(now + wait, callback.sent + limit));
+      }
+    }
+  }
   withCallback(name, id, args, cb) {
     if (name === "authenticate") {
       if (this.authTimeout) {
@@ -363,7 +377,8 @@ const _SocketClient = class _SocketClient {
       }, this.options?.authTimeout || 3e3);
     }
     const ttl = DEBUG ? 3e5 : this.options?.callbackTimeout ?? 3e4;
-    this.callbacks.push({ id, cb, ts: Date.now() + ttl });
+    const now = Date.now();
+    this.callbacks.push({ id, cb, ts: now + ttl, sent: now });
     this.socket?.send(JSON.stringify([MESSAGE_TYPES.CALLBACK, id, name, args]));
   }
   findAnswer(id, args) {
