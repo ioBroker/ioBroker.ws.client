@@ -2,7 +2,7 @@
  * ioBroker WebSockets
  * Copyright 2020-2026, bluefox <dogafox@gmail.com>
  * Released under the MIT License.
- * v 3.1.4 (2026_12_05)
+ * v 3.2.0 (2026_12_05)
  */
 
 if (typeof (globalThis as any).process !== 'undefined') {

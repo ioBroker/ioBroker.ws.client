@@ -14,7 +14,7 @@ In the same way as `socket.io.client` library
 	Placeholder for the next version (at the beginning of the line):
 	### **WORK IN PROGRESS**
 -->
-### **WORK IN PROGRESS**
+### 3.2.0 (2026-12-05)
 -   (@GermanBluefox) A request the server reports as still running (`@iobroker/ws-server` 4.6.0 and newer: `[PONG, 0, 'running', [ids]]` every 5 seconds) no longer ends with `'timeout'` after `callbackTimeout`. It waits as long as the connection lives, so also for a large answer that takes up to `pongTimeout` to arrive, and at most `runningCallbackTimeout` (new connect option, 10 minutes by default). Exporting a large vis-2 project, which the host needs more than 30 seconds to pack, stopped without a file (ioBroker.vis-2#760). With an older server nothing changes
 
 ### 3.1.4 (2026-12-05)
