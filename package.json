@@ -68,14 +68,14 @@
     "LICENSE"
   ],
   "scripts": {
-    "build:cjs": "esm2cjs --in build/esm --out build/cjs -l error",
+    "build:cjs": "esm2cjs --in build/esm --out build/cjs -l error --target es2020",
     "test": "npm run test:integration && npm run test:unit",
     "test:integration": "mocha --exit",
     "test:unit": "node --test \"test/unit/**/*.test.js\"",
     "lint": "eslint -c eslint.config.mjs",
     "build": "node tasks && tsc -p tsconfig.json && node tasks --post && npm run build:cjs && npm run minify:esm && npm run minify:cjs",
     "minify:esm": "terser build/esm/socket.io.js --compress ecma=2021,computed_props=false -o build/esm/socket.io.min.js --source-map \"content='build/esm/socket.io.js.map'\"",
-    "minify:cjs": "terser build/cjs/socket.io.js --compress ecma=2021,computed_props=false -o build/cjs/socket.io.min.js --source-map \"content='build/cjs/socket.io.js.map'\"",
+    "minify:cjs": "terser build/cjs/socket.io.js --compress ecma=2020,computed_props=false -o build/cjs/socket.io.min.js --source-map \"content='build/cjs/socket.io.js.map'\"",
     "release": "release-script",
     "release-patch": "release-script patch --yes",
     "release-minor": "release-script minor --yes",

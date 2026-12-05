@@ -1,14 +1,16 @@
 "use strict";
 var __defProp = Object.defineProperty;
+var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
+var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 /*!
  * ioBroker WebSockets
  * Copyright 2020-2026, bluefox <dogafox@gmail.com>
  * Released under the MIT License.
- * v 3.1.3 (2026_10_04)
+ * v 3.1.3 (2026_12_05)
  */
 if (typeof globalThis.process !== "undefined") {
-  globalThis.location ||= {
+  globalThis.location || (globalThis.location = {
     href: "http://localhost:8081/",
     protocol: "http:",
     host: "localhost:8081",
@@ -19,7 +21,7 @@ if (typeof globalThis.process !== "undefined") {
     hash: "",
     reload: /* @__PURE__ */ __name(() => {
     }, "reload")
-  };
+  });
 }
 const MESSAGE_TYPES = {
   MESSAGE: 0,
@@ -45,33 +47,69 @@ const ERRORS = {
   1014: "Bad gateway	Server",
   1015: "TLS handshake fail"
 };
-class SocketClient {
-  static {
-    __name(this, "SocketClient");
-  }
-  connectHandlers = [];
-  reconnectHandlers = [];
-  disconnectHandlers = [];
-  errorHandlers = [];
-  handlers = {};
-  wasConnected = false;
-  connectTimer = null;
-  connectingTimer = null;
-  connectionCount = 0;
-  callbacks = [];
-  pending = [];
-  id = 0;
-  lastPong = 0;
-  socket = null;
-  url = "";
-  options = null;
-  pingInterval = null;
-  sessionID = 0;
-  authTimeout = null;
-  connected = false;
-  closing = false;
-  log;
+const _SocketClient = class _SocketClient {
   constructor() {
+    __publicField(this, "connectHandlers", []);
+    __publicField(this, "reconnectHandlers", []);
+    __publicField(this, "disconnectHandlers", []);
+    __publicField(this, "errorHandlers", []);
+    __publicField(this, "handlers", {});
+    __publicField(this, "wasConnected", false);
+    __publicField(this, "connectTimer", null);
+    __publicField(this, "connectingTimer", null);
+    __publicField(this, "connectionCount", 0);
+    __publicField(this, "callbacks", []);
+    __publicField(this, "pending", []);
+    __publicField(this, "id", 0);
+    __publicField(this, "lastPong", 0);
+    __publicField(this, "socket", null);
+    __publicField(this, "url", "");
+    __publicField(this, "options", null);
+    __publicField(this, "pingInterval", null);
+    __publicField(this, "sessionID", 0);
+    __publicField(this, "authTimeout", null);
+    __publicField(this, "connected", false);
+    __publicField(this, "closing", false);
+    __publicField(this, "log");
+    __publicField(this, "emit", /* @__PURE__ */ __name((name, ...args) => {
+      if (!this.socket || !this.connected) {
+        if (!this.wasConnected) {
+          this.pending.push({ name, args });
+        } else {
+          this.log.warn("Not connected");
+        }
+        return;
+      }
+      this.id++;
+      if (name === "writeFile" && args && typeof args[2] !== "string" && args[2]) {
+        if (typeof globalThis.process !== "undefined") {
+          args[2] = globalThis.Buffer.from(args[2]).toString("base64");
+        } else {
+          let binary = "";
+          const bytes = new Uint8Array(args[2]);
+          const len = bytes.byteLength;
+          for (let i = 0; i < len; i++) {
+            binary += String.fromCharCode(bytes[i]);
+          }
+          args[2] = globalThis.btoa(binary);
+        }
+      }
+      try {
+        if (args && typeof args[args.length - 1] === "function") {
+          const _args = [...args];
+          const eventHandler = _args.pop();
+          this.withCallback(name, this.id, _args, eventHandler);
+        } else if (!args?.length) {
+          this.socket.send(JSON.stringify([MESSAGE_TYPES.MESSAGE, this.id, name]));
+        } else {
+          this.socket.send(JSON.stringify([MESSAGE_TYPES.MESSAGE, this.id, name, args]));
+        }
+      } catch (e) {
+        console.error(`Cannot send: ${e}`);
+        this.close();
+      }
+    }, "emit"));
+    __publicField(this, "disconnect", this.close);
     this.log = {
       debug: /* @__PURE__ */ __name((text) => {
         if (DEBUG) {
@@ -96,9 +134,9 @@ class SocketClient {
     for (let p = 0; p < parts.length; p++) {
       const pos = parts[p].indexOf("=");
       if (pos === -1) {
-        result[SocketClient.decodeQueryPart(parts[p])] = "true";
+        result[_SocketClient.decodeQueryPart(parts[p])] = "true";
       } else {
-        result[SocketClient.decodeQueryPart(parts[p].substring(0, pos))] = SocketClient.decodeQueryPart(parts[p].substring(pos + 1));
+        result[_SocketClient.decodeQueryPart(parts[p].substring(0, pos))] = _SocketClient.decodeQueryPart(parts[p].substring(pos + 1));
       }
     }
     return result;
@@ -114,8 +152,8 @@ class SocketClient {
       clearTimeout(this.connectTimer);
       this.connectTimer = null;
     }
-    this.url ||= url || globalThis.location.href;
-    this.options ||= JSON.parse(JSON.stringify(options || {}));
+    this.url || (this.url = url || globalThis.location.href);
+    this.options || (this.options = JSON.parse(JSON.stringify(options || {})));
     if (!this.options) {
       throw new Error("No options provided!");
     }
@@ -138,7 +176,7 @@ class SocketClient {
         }
         this.url = `${globalThis.location.protocol || "ws:"}//${globalThis.location.host || "localhost"}${parts.join("/")}`;
       }
-      const query = SocketClient.getQuery(this.url);
+      const query = _SocketClient.getQuery(this.url);
       delete query.sid;
       if (Object.prototype.hasOwnProperty.call(query, "")) {
         delete query[""];
@@ -338,44 +376,6 @@ class SocketClient {
       }
     }
   }
-  emit = /* @__PURE__ */ __name((name, ...args) => {
-    if (!this.socket || !this.connected) {
-      if (!this.wasConnected) {
-        this.pending.push({ name, args });
-      } else {
-        this.log.warn("Not connected");
-      }
-      return;
-    }
-    this.id++;
-    if (name === "writeFile" && args && typeof args[2] !== "string" && args[2]) {
-      if (typeof globalThis.process !== "undefined") {
-        args[2] = globalThis.Buffer.from(args[2]).toString("base64");
-      } else {
-        let binary = "";
-        const bytes = new Uint8Array(args[2]);
-        const len = bytes.byteLength;
-        for (let i = 0; i < len; i++) {
-          binary += String.fromCharCode(bytes[i]);
-        }
-        args[2] = globalThis.btoa(binary);
-      }
-    }
-    try {
-      if (args && typeof args[args.length - 1] === "function") {
-        const _args = [...args];
-        const eventHandler = _args.pop();
-        this.withCallback(name, this.id, _args, eventHandler);
-      } else if (!args?.length) {
-        this.socket.send(JSON.stringify([MESSAGE_TYPES.MESSAGE, this.id, name]));
-      } else {
-        this.socket.send(JSON.stringify([MESSAGE_TYPES.MESSAGE, this.id, name, args]));
-      }
-    } catch (e) {
-      console.error(`Cannot send: ${e}`);
-      this.close();
-    }
-  }, "emit");
   on(name, cb) {
     if (cb) {
       if (name === "connect") {
@@ -464,7 +464,6 @@ class SocketClient {
     }
     return this;
   }
-  disconnect = this.close;
   destroy() {
     this.close(true);
   }
@@ -485,7 +484,9 @@ class SocketClient {
       this.log.debug(`Reconnect is already running ${this.connectionCount}`);
     }
   }
-}
+};
+__name(_SocketClient, "SocketClient");
+let SocketClient = _SocketClient;
 function connect(url, options) {
   const socketClient = new SocketClient();
   socketClient.connect(url, options);
