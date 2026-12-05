@@ -14,7 +14,7 @@ In the same way as `socket.io.client` library
 	Placeholder for the next version (at the beginning of the line):
 	### **WORK IN PROGRESS**
 -->
-### **WORK IN PROGRESS**
+### 3.1.4 (2026-12-05)
 -   (@GermanBluefox) Fixed the client in browsers before Safari 16.4 (iOS/iPadOS 15 and older): the CommonJS build `build/cjs/socket.io.js`, which ioBroker web servers deliver as `socket.io.js`, contained a class static block, so the whole file could not be parsed and the page never connected. This build is now compiled for ES2020
 
 ### 3.1.3 (2026-10-04)

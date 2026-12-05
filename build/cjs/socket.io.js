@@ -7,7 +7,7 @@ var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "sy
  * ioBroker WebSockets
  * Copyright 2020-2026, bluefox <dogafox@gmail.com>
  * Released under the MIT License.
- * v 3.1.3 (2026_12_05)
+ * v 3.1.4 (2026_12_05)
  */
 if (typeof globalThis.process !== "undefined") {
   globalThis.location || (globalThis.location = {
